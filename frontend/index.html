@@ -2,309 +2,583 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>OmniForge AI — Super Admin & Single-Prompt App Builder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniForge AI — Cloud Platform</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
-  <div class="max-w-7xl mx-auto p-6">
-    <!-- Top Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4 mb-6">
-      <div>
-        <h1 class="text-2xl font-bold text-indigo-400">OmniForge AI Platform</h1>
-        <p class="text-xs text-slate-400">5-User Lean Edition • Single-Prompt Builder • Super Admin Master Control</p>
+
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl space-y-6">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400 font-bold text-xl mb-2">O</div>
+        <h1 class="text-2xl font-bold tracking-tight">OmniForge AI</h1>
+        <p class="text-xs text-slate-400">24/7 Cloud AI Assistant & Full-Stack App Builder</p>
       </div>
-      <div class="flex items-center gap-3">
-        <label class="text-xs text-slate-400">Active Session:</label>
-        <select id="currentUser" onchange="refreshAdmin()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm">
-          <option value="superadmin">superadmin (Master Control)</option>
-        </select>
-        <div class="flex bg-slate-900 rounded-lg p-1 border border-slate-800">
-          <button onclick="switchTab('builder')" id="tab-builder" class="px-3 py-1 rounded-md text-sm bg-indigo-600">App Builder</button>
-          <button onclick="switchTab('chat')" id="tab-chat" class="px-3 py-1 rounded-md text-sm text-slate-300">AI Assistant</button>
-          <button onclick="switchTab('admin')" id="tab-admin" class="px-3 py-1 rounded-md text-sm text-slate-300">Super Admin</button>
+      <div class="space-y-4">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Username</label>
+          <input id="loginUser" type="text" placeholder="Enter username" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
         </div>
-      </div>
-    </div>
-
-    <!-- TAB 1: SINGLE-PROMPT APP BUILDER -->
-    <div id="view-builder" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-5 space-y-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-          <h2 class="font-semibold text-lg">1. Single-Prompt App Generator</h2>
-          <input id="appName" placeholder="App Name (e.g., CyberAudit Portal)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
-          <textarea id="appPrompt" rows="3" placeholder="Describe the app you want to build and deploy 24/7..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm"></textarea>
-          <button onclick="analyzePrompt()" class="w-full bg-indigo-600 hover:bg-indigo-500 py-2 rounded-lg font-medium text-sm">Analyze Prompt & Clarify</button>
-
-          <div id="clarifyBox" class="hidden space-y-3 pt-3 border-t border-slate-800">
-            <p class="text-xs font-semibold text-indigo-400 uppercase">Confirm Exact Requirements</p>
-            <div id="questionsList" class="space-y-2"></div>
-            <button onclick="buildApp()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg font-medium text-sm">Build Full App + /admin Panel</button>
-          </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Password</label>
+          <input id="loginPass" type="password" placeholder="Enter password" onkeydown="if(event.key==='Enter') doLogin()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
         </div>
-
-        <!-- Built-in /admin Live Editor -->
-        <div id="appAdminBox" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-semibold text-amber-400">Built-In Owner /admin Editor</h3>
-            <span id="liveBadge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">Draft</span>
-          </div>
-          <input id="editTitle" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-1.5 text-sm" placeholder="App Title" />
-          <input id="editSub" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-1.5 text-sm" placeholder="Subtitle" />
-          <div class="flex gap-2">
-            <input id="editCta" class="flex-1 bg-slate-950 border border-slate-800 rounded px-3 py-1.5 text-sm" placeholder="Button Text" />
-            <input id="editColor" type="color" value="#6366f1" class="h-9 w-12 bg-slate-950 border border-slate-800 rounded" />
-          </div>
-          <div class="flex gap-2 pt-1">
-            <button onclick="saveAdminEdit()" class="flex-1 bg-amber-600 hover:bg-amber-500 py-2 rounded-lg text-sm font-medium">Apply Live Edit</button>
-            <button onclick="deployNow()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 py-2 rounded-lg text-sm font-medium">Deploy 24/7 URL</button>
-          </div>
-          <p id="deployedUrlText" class="text-xs text-emerald-400 break-all"></p>
-        </div>
-      </div>
-
-      <!-- Live Preview Frame -->
-      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col">
-        <div class="flex items-center justify-between mb-3">
-          <span class="text-xs text-slate-400">Live App Preview (Runs 24/7 When Deployed)</span>
-          <button onclick="downloadBackup()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded">Download Laptop Backup (.html)</button>
-        </div>
-        <iframe id="previewFrame" class="w-full flex-1 min-h-[460px] bg-white rounded-lg border border-slate-800"></iframe>
-      </div>
-    </div>
-
-    <!-- TAB 2: SUBSCRIPTION-FREE AI ASSISTANT -->
-    <div id="view-chat" class="hidden max-w-3xl mx-auto bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold">All-in-One AI Assistant (No Subscription)</h2>
-        <select id="chatMode" class="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs">
-          <option value="assistant">General Pro Assistant</option>
-          <option value="coder">Full-Stack & SecOps Coder</option>
-          <option value="reasoning">Deep Reasoning</option>
-        </select>
-      </div>
-      <div id="chatLog" class="h-80 overflow-y-auto bg-slate-950 border border-slate-800 rounded-lg p-4 space-y-3 text-sm"></div>
-      <div class="flex gap-2">
-        <input id="chatInput" onkeydown="if(event.key==='Enter') sendChat()" placeholder="Ask anything or give Super Admin instructions..." class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
-        <button onclick="sendChat()" class="bg-indigo-600 px-5 py-2 rounded-lg text-sm font-medium">Send</button>
-      </div>
-    </div>
-
-    <!-- TAB 3: SUPER ADMIN MASTER CONTROL CENTER -->
-    <div id="view-admin" class="hidden space-y-6">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Master AI & API Settings -->
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-          <h3 class="font-semibold text-indigo-400">Master AI & API Configuration</h3>
-          <input id="cfgApiKey" type="password" placeholder="Paste Free Gemini (AIza...) or OpenRouter API Key" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
-          <input id="cfgModel" value="gemini-2.5-flash" placeholder="Active Model Name" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
-          <textarea id="cfgDirective" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" placeholder="Super Admin Master System Instruction"></textarea>
-          <button onclick="saveSuperConfig()" class="bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg text-sm font-medium">Save Master Settings</button>
-        </div>
-
-        <!-- 5-User Slot Manager -->
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-          <h3 class="font-semibold text-emerald-400">User Slots (Max 5 Initial Users)</h3>
-          <div class="flex gap-2">
-            <input id="newUsername" placeholder="New username" class="flex-1 bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
-            <button onclick="addUser()" class="bg-emerald-600 px-4 py-2 rounded-lg text-sm font-medium">Add User</button>
-          </div>
-          <div id="usersTable" class="text-xs space-y-2 pt-2"></div>
-        </div>
-      </div>
-
-      <!-- Global App Kill-Switch & Governance -->
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <h3 class="font-semibold text-rose-400 mb-3">All Platform Apps (Global Governance & Kill Switch)</h3>
-        <div id="appsTable" class="text-xs space-y-2"></div>
+        <p id="loginError" class="text-xs text-rose-400 hidden"></p>
+        <button onclick="doLogin()" class="w-full bg-indigo-600 hover:bg-indigo-500 py-2.5 rounded-xl text-sm font-semibold transition">Sign In to Workspace</button>
       </div>
     </div>
   </div>
 
+  <!-- MAIN WORKSPACE -->
+  <div id="appWorkspace" class="hidden min-h-screen flex flex-col">
+    <!-- Top Navbar -->
+    <header class="bg-slate-900/90 border-b border-slate-800 px-4 md:px-8 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur">
+      <div class="flex items-center gap-3">
+        <span class="font-bold text-lg text-indigo-400">OmniForge AI</span>
+        <span id="roleBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"></span>
+      </div>
+
+      <nav class="flex flex-wrap items-center gap-2 text-xs font-medium">
+        <button onclick="switchTab('assistant')" id="tab-assistant" class="nav-btn px-3.5 py-2 rounded-lg bg-indigo-600 text-white">AI Assistant</button>
+        <button onclick="switchTab('builder')" id="tab-builder" class="nav-btn px-3.5 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">App Builder</button>
+        <button onclick="switchTab('myapps')" id="tab-myapps" class="nav-btn px-3.5 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Saved Apps</button>
+        <button onclick="switchTab('superadmin')" id="tab-superadmin" class="nav-btn hidden px-3.5 py-2 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 hover:bg-amber-600/30">Super Admin</button>
+        <button onclick="doLogout()" class="px-3 py-2 rounded-lg bg-rose-950/60 text-rose-300 border border-rose-800/40 hover:bg-rose-900/60 ml-2">Logout</button>
+      </nav>
+    </header>
+
+    <!-- 1. AI ASSISTANT TAB -->
+    <main id="view-assistant" class="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 flex flex-col">
+      <div class="flex justify-between items-center mb-3">
+        <div>
+          <h2 class="font-semibold text-base">AI Assistant</h2>
+          <p class="text-xs text-slate-400">Context-aware assistant for coding, writing, analysis, and problem-solving.</p>
+        </div>
+        <button onclick="clearChat()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-slate-300">Clear Chat</button>
+      </div>
+
+      <div id="chatBox" class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 overflow-y-auto min-h-[420px] max-h-[62vh]">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-sm text-slate-300">
+          Hello! Ask me anything—I remember our conversation context for clear, accurate answers.
+        </div>
+      </div>
+
+      <div class="mt-3 flex gap-2">
+        <input id="chatInput" type="text" placeholder="Ask anything..." onkeydown="if(event.key==='Enter') sendChat()" class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500" />
+        <button onclick="sendChat()" id="sendChatBtn" class="bg-indigo-600 hover:bg-indigo-500 px-6 py-3 rounded-xl text-sm font-semibold">Send</button>
+      </div>
+    </main>
+
+    <!-- 2. APP BUILDER + ITERATIVE MODIFIER TAB -->
+    <main id="view-builder" class="hidden flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left Controls -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h2 class="font-semibold text-base text-indigo-400">1. Choose Your App Blueprint</h2>
+
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">App Name</label>
+            <input id="appName" placeholder="e.g., Smart Expense Tracker" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">What Type of App?</label>
+              <select id="appType" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm">
+                <option value="Business Website / Landing Page">Business Website</option>
+                <option value="Booking & Appointment System">Booking & Appointments</option>
+                <option value="Interactive Dashboard & Tracker">Dashboard & Tracker</option>
+                <option value="Calculator / Utility Tool">Calculator / Utility Tool</option>
+                <option value="E-Commerce / Product Catalog">Product Catalog / Store</option>
+                <option value="Portfolio / Event Showcase">Portfolio / Event Page</option>
+                <option value="Custom Web Application">Custom Web App</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Design Theme</label>
+              <select id="appTheme" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm">
+                <option value="Modern Dark Slate & Indigo">Modern Dark</option>
+                <option value="Clean Minimal Light">Clean Minimal Light</option>
+                <option value="Luxury Black & Gold">Luxury Black & Gold</option>
+                <option value="Vibrant Emerald & Cyan">Vibrant Emerald</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Key Features Needed</label>
+            <input id="appFeatures" placeholder="e.g., Form with database save, live summary cards, search filter" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm" />
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Describe Your App in Detail</label>
+            <textarea id="appPrompt" rows="3" placeholder="Explain exactly what sections, buttons, and workflows you want..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm"></textarea>
+          </div>
+
+          <button onclick="generateApp()" id="buildBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 py-2.5 rounded-xl text-sm font-semibold">Generate Full App</button>
+        </div>
+
+        <!-- Iterative Modification Box (Appears once an app is loaded/built) -->
+        <div id="modifyPanel" class="hidden bg-slate-900 border border-emerald-500/30 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-sm text-emerald-400">2. Modify / Request Changes</h3>
+            <span id="activeAppBadge" class="text-[11px] bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800 text-slate-300"></span>
+          </div>
+          <p class="text-xs text-slate-400">Want to change colors, add new buttons, edit text, or add a new section? Type your changes below:</p>
+          <textarea id="modifyPrompt" rows="3" placeholder="e.g., Change header color to purple, add a phone number field, and include a summary counter at the top..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm"></textarea>
+          <button onclick="modifyCurrentApp()" id="modifyBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl text-sm font-semibold">Apply Changes to App</button>
+        </div>
+      </div>
+
+      <!-- Right Live Preview -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-[560px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800 mb-3">
+          <span class="text-xs font-semibold text-slate-300">Live App Preview</span>
+          <div class="flex items-center gap-2">
+            <a id="liveUrlLink" href="#" target="_blank" class="hidden text-xs text-emerald-400 underline truncate max-w-[220px]"></a>
+            <button onclick="deployCurrentApp()" id="deployBtn" class="hidden bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 rounded-lg text-xs font-semibold">Deploy 24/7 URL</button>
+          </div>
+        </div>
+        <iframe id="previewFrame" class="flex-1 w-full bg-white rounded-xl border border-slate-800 min-h-[480px]"></iframe>
+      </div>
+    </main>
+
+    <!-- 3. SAVED APPS TAB -->
+    <main id="view-myapps" class="hidden flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 space-y-4">
+      <div class="flex justify-between items-center">
+        <div>
+          <h2 class="font-semibold text-base" id="appsHeaderTitle">My Created Apps</h2>
+          <p class="text-xs text-slate-400">Open any app in the Builder to make further modifications or publish its 24/7 live URL.</p>
+        </div>
+        <button onclick="loadSavedApps()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg">Refresh</button>
+      </div>
+      <div id="savedAppsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </main>
+
+    <!-- 4. SUPER ADMIN CONTROL CENTER -->
+    <main id="view-superadmin" class="hidden flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 space-y-6">
+      <!-- Master AI Settings -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <h2 class="font-semibold text-base text-amber-400">Master AI & Super Admin Security</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Gemini / OpenRouter API Key</label>
+            <input id="cfgApiKey" type="password" placeholder="AQ.Ab... or AIza..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Active Model Name</label>
+            <input id="cfgModel" placeholder="gemini-3.5-flash-lite" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Max Creator Users</label>
+            <input id="cfgMaxUsers" type="number" value="5" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button onclick="saveMasterConfig()" class="bg-amber-600 hover:bg-amber-500 px-5 py-2 rounded-xl text-xs font-semibold">Save Master Settings</button>
+        </div>
+      </div>
+
+      <!-- 5-User Management + Password Visibility & Reset -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-semibold text-base text-indigo-400">User Accounts, Passwords & Reset Control</h2>
+            <p class="text-xs text-slate-400">View user credentials, reset forgotten passwords, or suspend/add users.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input id="newUsername" placeholder="Username" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs" />
+            <input id="newUserPass" placeholder="Password" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs" />
+            <input id="newUserQuota" type="number" value="50" class="w-20 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs" />
+            <button onclick="addUser()" class="bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 rounded-lg text-xs font-semibold">+ Add User</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 text-slate-400">
+              <tr>
+                <th class="py-2.5 px-3">Username</th>
+                <th class="py-2.5 px-3">Role</th>
+                <th class="py-2.5 px-3">Current Password</th>
+                <th class="py-2.5 px-3">Quota Used</th>
+                <th class="py-2.5 px-3">Last Login</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- All Users' Created Apps Oversight -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 class="font-semibold text-base text-emerald-400">All User Applications (Full Super Admin Access)</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 text-slate-400">
+              <tr>
+                <th class="py-2 px-3">App Name</th>
+                <th class="py-2 px-3">Owner</th>
+                <th class="py-2 px-3">Status</th>
+                <th class="py-2 px-3">Updated</th>
+                <th class="py-2 px-3">Super Admin Controls</th>
+              </tr>
+            </thead>
+            <tbody id="adminAppsTableBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- User AI Activity & Chat Logs -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 class="font-semibold text-base text-slate-200">Recent User AI Chat Logs</h2>
+        <div id="chatLogsContainer" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+      </div>
+    </main>
+  </div>
+
   <script>
-    const API = "http://127.0.0.1:8000";
-    let activeAppId = null;
-    let latestHtml = "";
+    let currentUser = JSON.parse(localStorage.getItem('omniforge_user') || 'null');
+    let chatHistory = [];
+    let currentAppId = null;
+
+    function initApp() {
+      if (currentUser) {
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appWorkspace').classList.remove('hidden');
+        document.getElementById('roleBadge').textContent = `${currentUser.username} (${currentUser.role})`;
+        if (currentUser.role === 'super_admin') {
+          document.getElementById('tab-superadmin').classList.remove('hidden');
+          document.getElementById('appsHeaderTitle').textContent = 'All Platform Apps (Super Admin View)';
+        }
+      }
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('loginUser').value.trim();
+      const password = document.getElementById('loginPass').value;
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.detail || 'Login failed';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      currentUser = data;
+      localStorage.setItem('omniforge_user', JSON.stringify(data));
+      location.reload();
+    }
+
+    function doLogout() {
+      localStorage.removeItem('omniforge_user');
+      location.reload();
+    }
 
     function switchTab(tab) {
-      ["builder", "chat", "admin"].forEach(t => {
-        document.getElementById("view-" + t).classList.toggle("hidden", t !== tab);
-        document.getElementById("tab-" + t).className = t === tab
-          ? "px-3 py-1 rounded-md text-sm bg-indigo-600"
-          : "px-3 py-1 rounded-md text-sm text-slate-300";
-      });
-      if (tab === "admin") refreshAdmin();
-    }
-
-    async function analyzePrompt() {
-      const prompt = document.getElementById("appPrompt").value.trim();
-      if (!prompt) return alert("Enter a prompt first.");
-      const res = await fetch(`${API}/api/builder/clarify`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ prompt })
-      });
-      const data = await res.json();
-      const box = document.getElementById("questionsList");
-      box.innerHTML = data.questions.map(q => `
-        <div>
-          <label class="text-xs text-slate-400">${q.question}</label>
-          <select id="q_${q.id}" class="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs mt-1">
-            ${q.options.map(o => `<option value="${o}">${o}</option>`).join("")}
-          </select>
-        </div>
-      `).join("");
-      document.getElementById("clarifyBox").classList.remove("hidden");
-    }
-
-    async function buildApp() {
-      const payload = {
-        username: document.getElementById("currentUser").value,
-        name: document.getElementById("appName").value || "My Generated App",
-        prompt: document.getElementById("appPrompt").value,
-        answers: {
-          theme: document.getElementById("q_theme").value,
-          auth: document.getElementById("q_auth").value,
-          module: document.getElementById("q_module").value
+      ['assistant', 'builder', 'myapps', 'superadmin'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}`);
+        if (btn) {
+          btn.classList.remove('bg-indigo-600', 'text-white');
+          btn.classList.add('bg-slate-800', 'text-slate-300');
         }
-      };
-      const res = await fetch(`${API}/api/builder/build`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(payload)
       });
-      const data = await res.json();
-      activeAppId = data.app_id;
-      latestHtml = data.html_code;
-      document.getElementById("previewFrame").srcdoc = latestHtml;
-      document.getElementById("editTitle").value = data.admin_data.title;
-      document.getElementById("editSub").value = data.admin_data.subtitle;
-      document.getElementById("editCta").value = data.admin_data.cta_text;
-      document.getElementById("appAdminBox").classList.remove("hidden");
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-${tab}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-slate-800', 'text-slate-300');
+        activeBtn.classList.add('bg-indigo-600', 'text-white');
+      }
+      if (tab === 'myapps') loadSavedApps();
+      if (tab === 'superadmin') loadSuperAdmin();
     }
 
-    async function saveAdminEdit() {
-      if (!activeAppId) return;
-      const res = await fetch(`${API}/api/apps/admin-edit`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          app_id: activeAppId,
-          title: document.getElementById("editTitle").value,
-          subtitle: document.getElementById("editSub").value,
-          accent_color: document.getElementById("editColor").value,
-          cta_text: document.getElementById("editCta").value
-        })
-      });
-      const data = await res.json();
-      latestHtml = data.html_code;
-      document.getElementById("previewFrame").srcdoc = latestHtml;
-    }
-
-    async function deployNow() {
-      if (!activeAppId) return;
-      const res = await fetch(`${API}/api/apps/${activeAppId}/deploy`, { method: "POST" });
-      const data = await res.json();
-      document.getElementById("liveBadge").innerText = "LIVE 24/7";
-      document.getElementById("deployedUrlText").innerHTML = `Live URL: <a href="${data.live_url}" target="_blank" class="underline">${data.live_url}</a>`;
-    }
-
-    function downloadBackup() {
-      if (!latestHtml) return alert("Build an app first.");
-      const blob = new Blob([latestHtml], { type: "text/html" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `app_backup_${activeAppId || "local"}.html`;
-      a.click();
+    // --- AI ASSISTANT ---
+    function clearChat() {
+      chatHistory = [];
+      document.getElementById('chatBox').innerHTML = '<div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-sm text-slate-300">Chat cleared. How can I help?</div>';
     }
 
     async function sendChat() {
-      const msg = document.getElementById("chatInput").value.trim();
+      const input = document.getElementById('chatInput');
+      const msg = input.value.trim();
       if (!msg) return;
-      const log = document.getElementById("chatLog");
-      log.innerHTML += `<div class="text-indigo-300"><b>You:</b> ${msg}</div>`;
-      document.getElementById("chatInput").value = "";
-      const res = await fetch(`${API}/api/chat`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          username: document.getElementById("currentUser").value,
-          message: msg,
-          mode: document.getElementById("chatMode").value
-        })
+      input.value = '';
+
+      const box = document.getElementById('chatBox');
+      box.innerHTML += `<div class="bg-indigo-600/20 border border-indigo-500/30 rounded-xl p-3 text-sm ml-8"><b>You:</b> ${escapeHtml(msg)}</div>`;
+      const loadingId = 'load-' + Date.now();
+      box.innerHTML += `<div id="${loadingId}" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-400 mr-8">Thinking...</div>`;
+      box.scrollTop = box.scrollHeight;
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: currentUser.username, message: msg, history: chatHistory })
       });
       const data = await res.json();
-      log.innerHTML += `<div class="text-slate-200 whitespace-pre-wrap"><b>OmniForge:</b> ${data.reply || data.detail}</div>`;
-      log.scrollTop = log.scrollHeight;
+      const reply = res.ok ? data.reply : (data.detail || 'Error');
+      document.getElementById(loadingId).innerHTML = `<b>OmniForge:</b><div class="whitespace-pre-wrap mt-1 text-slate-200">${escapeHtml(reply)}</div>`;
+      box.scrollTop = box.scrollHeight;
+
+      if (res.ok) {
+        chatHistory.push({ role: 'user', text: msg });
+        chatHistory.push({ role: 'model', text: reply });
+      }
     }
 
-    async function refreshAdmin() {
-      const res = await fetch(`${API}/api/superadmin/overview`);
+    // --- APP BUILDER & MODIFIER ---
+    async function generateApp() {
+      const name = document.getElementById('appName').value.trim();
+      const prompt = document.getElementById('appPrompt').value.trim();
+      if (!name || !prompt) return alert('Please enter App Name and Description.');
+
+      const btn = document.getElementById('buildBtn');
+      btn.disabled = true;
+      btn.textContent = 'Building App (10-20s)...';
+
+      try {
+        const res = await fetch('/api/builder/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: currentUser.username,
+            name,
+            app_type: document.getElementById('appType').value,
+            theme: document.getElementById('appTheme').value,
+            features: document.getElementById('appFeatures').value,
+            prompt
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.detail || 'Build failed');
+
+        loadAppIntoBuilder(data.app_id, data.name, data.html_code, null);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate Full App';
+      }
+    }
+
+    async function modifyCurrentApp() {
+      if (!currentAppId) return alert('Build or open an app first.');
+      const instruction = document.getElementById('modifyPrompt').value.trim();
+      if (!instruction) return alert('Describe the changes you want.');
+
+      const btn = document.getElementById('modifyBtn');
+      btn.disabled = true;
+      btn.textContent = 'Applying Changes...';
+
+      try {
+        const res = await fetch('/api/builder/modify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: currentUser.username, app_id: currentAppId, instruction })
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.detail || 'Modification failed');
+
+        document.getElementById('previewFrame').srcdoc = data.html_code;
+        document.getElementById('modifyPrompt').value = '';
+        alert('Changes applied live!');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Apply Changes to App';
+      }
+    }
+
+    function loadAppIntoBuilder(appId, name, htmlCode, liveUrl) {
+      currentAppId = appId;
+      document.getElementById('previewFrame').srcdoc = htmlCode;
+      document.getElementById('modifyPanel').classList.remove('hidden');
+      document.getElementById('activeAppBadge').textContent = `${name} (${appId})`;
+      document.getElementById('deployBtn').classList.remove('hidden');
+
+      const linkEl = document.getElementById('liveUrlLink');
+      if (liveUrl) {
+        linkEl.href = liveUrl;
+        linkEl.textContent = liveUrl;
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+    }
+
+    async function deployCurrentApp() {
+      if (!currentAppId) return;
+      const res = await fetch(`/api/apps/${currentAppId}/deploy`, { method: 'POST' });
       const data = await res.json();
-      document.getElementById("cfgModel").value = data.config.active_model || "";
-      document.getElementById("cfgDirective").value = data.config.super_admin_directive || "";
+      if (res.ok) {
+        const linkEl = document.getElementById('liveUrlLink');
+        linkEl.href = data.live_url;
+        linkEl.textContent = data.live_url;
+        linkEl.classList.remove('hidden');
+        alert('Live 24/7 URL ready: ' + data.live_url);
+      }
+    }
 
-      const sel = document.getElementById("currentUser");
-      const cur = sel.value;
-      sel.innerHTML = data.users.map(u => `<option value="${u.username}">${u.username} (${u.role})</option>`).join("");
-      if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    async function openExistingAppInBuilder(appId) {
+      const res = await fetch(`/api/apps/${appId}/code?username=${encodeURIComponent(currentUser.username)}`);
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || 'Could not load app');
+      switchTab('builder');
+      loadAppIntoBuilder(data.id, data.name, data.html_code, data.live_url);
+    }
 
-      document.getElementById("usersTable").innerHTML = data.users.map(u => `
-        <div class="flex justify-between items-center bg-slate-950 p-2 rounded border border-slate-800">
-          <span><b>${u.username}</b> • ${u.role} • Used: ${u.used_today}/${u.daily_quota}</span>
-          ${u.role !== 'super_admin' ? `<button onclick="toggleUser('${u.username}','${u.status === 'active' ? 'suspended' : 'active'}')" class="text-amber-400 underline">${u.status === 'active' ? 'Suspend' : 'Activate'}</button>` : '<span class="text-indigo-400">MASTER</span>'}
-        </div>
-      `).join("");
-
-      document.getElementById("appsTable").innerHTML = data.apps.length ? data.apps.map(a => `
-        <div class="flex justify-between items-center bg-slate-950 p-2.5 rounded border border-slate-800">
-          <span><b>${a.name}</b> (Owner: ${a.owner}) • Status: <span class="text-emerald-400">${a.status}</span></span>
-          <div class="space-x-2">
-            <button onclick="adminAppAction('suspend_app','${a.id}')" class="text-amber-400 underline">Suspend</button>
-            <button onclick="adminAppAction('delete_app','${a.id}')" class="text-rose-400 underline">Delete</button>
+    // --- SAVED APPS ---
+    async function loadSavedApps() {
+      const res = await fetch(`/api/apps/list?username=${encodeURIComponent(currentUser.username)}`);
+      const apps = await res.json();
+      const grid = document.getElementById('savedAppsGrid');
+      if (!apps.length) {
+        grid.innerHTML = '<p class="text-xs text-slate-400">No apps created yet. Go to App Builder to create one!</p>';
+        return;
+      }
+      grid.innerHTML = apps.map(a => `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+          <div>
+            <div class="flex justify-between items-start gap-2">
+              <h3 class="font-semibold text-sm text-indigo-300">${escapeHtml(a.name)}</h3>
+              <span class="text-[10px] px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">${a.status}</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1">Owner: <b>${escapeHtml(a.owner)}</b> • ID: ${a.id}</p>
+            <p class="text-xs text-slate-300 mt-2 line-clamp-2">${escapeHtml(a.prompt)}</p>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800/80">
+            <button onclick="openExistingAppInBuilder('${a.id}')" class="bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg text-xs font-medium">Open & Modify</button>
+            <a href="/live/${a.id}" target="_blank" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-xs">View Live</a>
+            <a href="/live/${a.id}/admin" target="_blank" class="bg-amber-600/20 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-lg text-xs">Owner /admin</a>
           </div>
         </div>
-      `).join("") : `<p class="text-slate-500">No apps created yet.</p>`;
+      `).join('');
     }
 
-    async function saveSuperConfig() {
-      const payload = {
-        active_model: document.getElementById("cfgModel").value,
-        super_admin_directive: document.getElementById("cfgDirective").value
-      };
-      const key = document.getElementById("cfgApiKey").value.trim();
-      if (key) payload.api_key = key;
-      await fetch(`${API}/api/superadmin/command`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ action: "set_config", payload })
+    // --- SUPER ADMIN ---
+    async function loadSuperAdmin() {
+      const res = await fetch(`/api/superadmin/overview?username=${encodeURIComponent(currentUser.username)}`);
+      const data = await res.json();
+      if (!res.ok) return;
+
+      document.getElementById('cfgApiKey').value = data.config.api_key || '';
+      document.getElementById('cfgModel').value = data.config.active_model || 'gemini-3.5-flash-lite';
+      document.getElementById('cfgMaxUsers').value = data.config.max_users || '5';
+
+      document.getElementById('usersTableBody').innerHTML = data.users.map(u => `
+        <tr>
+          <td class="py-2.5 px-3 font-semibold">${escapeHtml(u.username)}</td>
+          <td class="py-2.5 px-3">${u.role}</td>
+          <td class="py-2.5 px-3 font-mono text-amber-300">${escapeHtml(u.password)}</td>
+          <td class="py-2.5 px-3">${u.used_today} / ${u.daily_quota}</td>
+          <td class="py-2.5 px-3 text-slate-400">${escapeHtml(u.last_login || 'Never')}</td>
+          <td class="py-2.5 px-3">${u.status}</td>
+          <td class="py-2.5 px-3 flex flex-wrap gap-1.5">
+            <button onclick="resetUserPassword('${u.username}')" class="bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded">Reset Pass</button>
+            ${u.username !== 'admin' ? `
+              <button onclick="toggleUserStatus('${u.username}', '${u.status === 'active' ? 'suspended' : 'active'}')" class="bg-slate-800 px-2.5 py-1 rounded">${u.status === 'active' ? 'Suspend' : 'Activate'}</button>
+              <button onclick="deleteUser('${u.username}')" class="bg-rose-900/50 text-rose-300 px-2.5 py-1 rounded">Delete</button>
+            ` : ''}
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('adminAppsTableBody').innerHTML = data.apps.map(a => `
+        <tr>
+          <td class="py-2.5 px-3 font-semibold">${escapeHtml(a.name)}</td>
+          <td class="py-2.5 px-3 text-indigo-300">${escapeHtml(a.owner)}</td>
+          <td class="py-2.5 px-3">${a.status}</td>
+          <td class="py-2.5 px-3 text-slate-400">${a.updated_at}</td>
+          <td class="py-2.5 px-3 flex flex-wrap gap-1.5">
+            <button onclick="openExistingAppInBuilder('${a.id}')" class="bg-indigo-600 px-2.5 py-1 rounded">Inspect / Edit</button>
+            <a href="/live/${a.id}" target="_blank" class="bg-emerald-600/30 text-emerald-300 px-2.5 py-1 rounded">Open Live</a>
+            <a href="/live/${a.id}/admin" target="_blank" class="bg-amber-600/30 text-amber-300 px-2.5 py-1 rounded">App Data</a>
+            <button onclick="adminAppAction('delete_app', '${a.id}')" class="bg-rose-900/50 text-rose-300 px-2.5 py-1 rounded">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('chatLogsContainer').innerHTML = data.logs.length
+        ? data.logs.map(l => `
+            <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+              <div class="flex justify-between text-slate-400 mb-1"><b>${escapeHtml(l.username)}</b><span>${l.created_at}</span></div>
+              <div class="text-indigo-300">Q: ${escapeHtml(l.user_message)}</div>
+              <div class="text-slate-300 mt-1 line-clamp-2">A: ${escapeHtml(l.ai_reply)}</div>
+            </div>
+          `).join('')
+        : '<p class="text-slate-500">No user chat logs recorded yet.</p>';
+    }
+
+    async function saveMasterConfig() {
+      await sendAdminCmd('set_config', {
+        api_key: document.getElementById('cfgApiKey').value.trim(),
+        active_model: document.getElementById('cfgModel').value.trim(),
+        max_users: document.getElementById('cfgMaxUsers').value
       });
-      alert("Super Admin settings saved.");
+      alert('Master settings saved!');
     }
 
     async function addUser() {
-      const username = document.getElementById("newUsername").value.trim();
-      if (!username) return;
-      const res = await fetch(`${API}/api/superadmin/command`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ action: "add_user", payload: { username } })
-      });
-      if (!res.ok) alert((await res.json()).detail);
-      document.getElementById("newUsername").value = "";
-      refreshAdmin();
+      const username = document.getElementById('newUsername').value.trim();
+      const password = document.getElementById('newUserPass').value.trim();
+      const daily_quota = document.getElementById('newUserQuota').value;
+      if (!username || !password) return alert('Enter both username and password.');
+      await sendAdminCmd('add_user', { username, password, daily_quota });
+      document.getElementById('newUsername').value = '';
+      document.getElementById('newUserPass').value = '';
+      loadSuperAdmin();
     }
 
-    async function toggleUser(username, status) {
-      await fetch(`${API}/api/superadmin/command`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ action: "toggle_user", payload: { username, status } })
-      });
-      refreshAdmin();
+    async function resetUserPassword(username) {
+      const newPass = prompt(`Enter new password for "${username}":`);
+      if (!newPass) return;
+      await sendAdminCmd('reset_password', { username, new_password: newPass });
+      alert(`Password updated for ${username}`);
+      loadSuperAdmin();
+    }
+
+    async function toggleUserStatus(username, status) {
+      await sendAdminCmd('toggle_user', { username, status });
+      loadSuperAdmin();
+    }
+
+    async function deleteUser(username) {
+      if (!confirm(`Delete user "${username}"?`)) return;
+      await sendAdminCmd('delete_user', { username });
+      loadSuperAdmin();
     }
 
     async function adminAppAction(action, app_id) {
-      await fetch(`${API}/api/superadmin/command`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ action, payload: { app_id } })
-      });
-      refreshAdmin();
+      if (!confirm('Confirm this action?')) return;
+      await sendAdminCmd(action, { app_id });
+      loadSuperAdmin();
     }
 
-    refreshAdmin();
+    async function sendAdminCmd(action, payload) {
+      payload.admin_username = currentUser.username;
+      const res = await fetch('/api/superadmin/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, payload })
+      });
+      const data = await res.json();
+      if (!res.ok) alert(data.detail || 'Action failed');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    initApp();
   </script>
 </body>
 </html>

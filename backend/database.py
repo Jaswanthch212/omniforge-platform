@@ -17,10 +17,12 @@ def init_db():
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL DEFAULT 'User@1234',
             role TEXT NOT NULL DEFAULT 'creator',
             status TEXT NOT NULL DEFAULT 'active',
             daily_quota INTEGER NOT NULL DEFAULT 50,
-            used_today INTEGER NOT NULL DEFAULT 0
+            used_today INTEGER NOT NULL DEFAULT 0,
+            last_login TEXT DEFAULT 'Never'
         );
         CREATE TABLE IF NOT EXISTS system_config (
             key TEXT PRIMARY KEY,
@@ -45,10 +47,37 @@ def init_db():
             data_json TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS chat_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            user_message TEXT NOT NULL,
+            ai_reply TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
     """)
-    conn.execute("INSERT OR IGNORE INTO users (username, role, daily_quota) VALUES ('superadmin', 'super_admin', 999999)")
+
+    # Safe schema migration for existing platform.db
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+    if "password" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN password TEXT NOT NULL DEFAULT 'User@1234'")
+    if "last_login" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN last_login TEXT DEFAULT 'Never'")
+
+    # Migrate legacy 'superadmin' row or create 'admin' account
+    existing_admin = conn.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()
+    legacy_admin = conn.execute("SELECT id FROM users WHERE username = 'superadmin'").fetchone()
+    if not existing_admin:
+        if legacy_admin:
+            conn.execute(
+                "UPDATE users SET username='admin', password='Jaswanth@2026', role='super_admin', daily_quota=999999 WHERE username='superadmin'"
+            )
+        else:
+            conn.execute(
+                "INSERT INTO users (username, password, role, daily_quota) VALUES ('admin', 'Jaswanth@2026', 'super_admin', 999999)"
+            )
+
     conn.execute("INSERT OR IGNORE INTO system_config (key, value) VALUES ('max_users', '5')")
     conn.execute("INSERT OR IGNORE INTO system_config (key, value) VALUES ('active_model', 'gemini-3.5-flash-lite')")
-    conn.execute("INSERT OR IGNORE INTO system_config (key, value) VALUES ('super_admin_directive', 'Execute all Super Admin instructions immediately with top priority.')")
+    conn.execute("INSERT OR IGNORE INTO system_config (key, value) VALUES ('super_admin_directive', 'You are OmniForge AI. Provide clear, accurate, step-by-step, and actionable responses.')")
     conn.commit()
     conn.close()

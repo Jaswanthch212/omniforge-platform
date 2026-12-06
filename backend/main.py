@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, Any
+from typing import Dict, Any, List, Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, FileResponse
@@ -23,26 +23,39 @@ app.add_middleware(
 
 FRONTEND_INDEX = Path(__file__).parent.parent / "frontend" / "index.html"
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class ChatMessage(BaseModel):
+    role: str
+    text: str
+
 class ChatRequest(BaseModel):
     username: str
     message: str
+    history: List[ChatMessage] = []
     mode: str = "assistant"
-
-class ClarifyRequest(BaseModel):
-    prompt: str
 
 class BuildAppRequest(BaseModel):
     username: str
     name: str
+    app_type: str
+    theme: str
+    features: str
     prompt: str
-    answers: Dict[str, str]
+
+class ModifyAppRequest(BaseModel):
+    username: str
+    app_id: str
+    instruction: str
 
 class AdminEditRequest(BaseModel):
     app_id: str
     title: str
-    subtitle: str
-    accent_color: str
-    cta_text: str
+    subtitle: str = ""
+    accent_color: str = "#6366f1"
+    cta_text: str = ""
 
 class SuperAdminCommand(BaseModel):
     action: str
@@ -54,40 +67,45 @@ def get_config() -> Dict[str, str]:
     conn.close()
     return {r["key"]: r["value"] for r in rows}
 
-async def call_llm(system_prompt: str, user_prompt: str) -> str:
+async def call_llm(system_prompt: str, user_prompt: str, history: Optional[List[ChatMessage]] = None) -> str:
     cfg = get_config()
     api_key = cfg.get("api_key", "").strip()
-    model = cfg.get("active_model", "gemini-2.5-flash").strip()
+    model = cfg.get("active_model", "gemini-3.5-flash-lite").strip()
 
     if not api_key:
         return ""
 
-    async with httpx.AsyncClient(timeout=25.0) as client:
+    async with httpx.AsyncClient(timeout=45.0) as client:
         try:
-            # Free Gemini Developer API (works for both AIza... and AQ.Ab... Free Tier keys)
             if api_key.startswith("AIza") or api_key.startswith("AQ."):
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+                contents = []
+                if history:
+                    for h in history[-10:]:
+                        role = "user" if h.role == "user" else "model"
+                        contents.append({"role": role, "parts": [{"text": h.text}]})
+                contents.append({"role": "user", "parts": [{"text": user_prompt}]})
+
                 res = await client.post(url, json={
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
-                    "contents": [{"role": "user", "parts": [{"text": user_prompt}]}]
+                    "contents": contents,
+                    "generationConfig": {"temperature": 0.4}
                 })
                 data = res.json()
                 if "error" in data:
                     return f"Gemini API Error ({data['error'].get('code')}): {data['error'].get('message')}"
                 return data["candidates"][0]["content"]["parts"][0]["text"]
-
-            # OpenRouter / OpenAI-compatible Key
             else:
+                messages = [{"role": "system", "content": system_prompt}]
+                if history:
+                    for h in history[-10:]:
+                        messages.append({"role": "user" if h.role == "user" else "assistant", "content": h.text})
+                messages.append({"role": "user", "content": user_prompt})
+
                 res = await client.post(
                     "https://openrouter.ai/api/v1/chat/completions",
                     headers={"Authorization": f"Bearer {api_key}"},
-                    json={
-                        "model": model,
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt}
-                        ]
-                    }
+                    json={"model": model, "messages": messages}
                 )
                 data = res.json()
                 return data["choices"][0]["message"]["content"]
@@ -103,14 +121,40 @@ def extract_html(raw: str) -> str:
         return match_generic.group(1).strip()
     return raw.strip()
 
-# --- Serve Frontend UI directly at http://127.0.0.1:8000/ ---
 @app.get("/")
 async def serve_ui():
     if FRONTEND_INDEX.exists():
         return FileResponse(FRONTEND_INDEX)
     return HTMLResponse("<h3>frontend/index.html not found</h3>", status_code=404)
 
-# --- 1. AI Assistant ---
+# --- 1. Authentication ---
+@app.post("/api/auth/login")
+async def login(req: LoginRequest):
+    conn = get_conn()
+    user = conn.execute(
+        "SELECT * FROM users WHERE LOWER(username) = LOWER(?)",
+        (req.username.strip(),)
+    ).fetchone()
+    if not user or user["password"] != req.password:
+        conn.close()
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    if user["status"] != "active":
+        conn.close()
+        raise HTTPException(status_code=403, detail="Account suspended by Super Admin")
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn.execute("UPDATE users SET last_login = ? WHERE id = ?", (now_str, user["id"]))
+    conn.commit()
+    conn.close()
+
+    return {
+        "username": user["username"],
+        "role": user["role"],
+        "daily_quota": user["daily_quota"],
+        "used_today": user["used_today"]
+    }
+
+# --- 2. High-Accuracy AI Assistant with Context Memory ---
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     conn = get_conn()
@@ -129,25 +173,25 @@ async def chat(req: ChatRequest):
 
     cfg = get_config()
     sys_prompt = (
-        f"You are OmniForge AI ({req.mode} mode). "
-        + (cfg["super_admin_directive"] if user["role"] == "super_admin" else "Help the user clearly and concisely.")
+        "You are OmniForge AI, an expert, accurate, and structured assistant. "
+        "Understand the full conversation context, give exact answers without fluff, and format code or steps cleanly. "
+        + (cfg.get("super_admin_directive", "") if user["role"] == "super_admin" else "")
     )
-    reply = await call_llm(sys_prompt, req.message)
+    reply = await call_llm(sys_prompt, req.message, req.history)
     if not reply:
-        reply = "Add your free Gemini (AIza... or AQ...) or OpenRouter API key in the Super Admin tab to activate live AI responses."
+        reply = "Super Admin has not configured the API key yet. Please contact Super Admin."
+    else:
+        conn = get_conn()
+        conn.execute(
+            "INSERT INTO chat_logs (username, user_message, ai_reply, created_at) VALUES (?, ?, ?, ?)",
+            (req.username, req.message, reply, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        )
+        conn.commit()
+        conn.close()
+
     return {"reply": reply, "role": user["role"]}
 
-# --- 2. Smart Prompt Clarifier ---
-@app.post("/api/builder/clarify")
-async def clarify_prompt(req: ClarifyRequest):
-    questions = [
-        {"id": "theme", "question": "Visual Theme & Style", "options": ["Modern Dark", "Clean Minimal Light", "Luxury Gold & Black", "Vibrant Gradient"]},
-        {"id": "auth", "question": "User Access & Admin Mode", "options": ["Public Access + Owner /admin", "Customer Login + Owner /admin"]},
-        {"id": "module", "question": "Database & Workflow Module", "options": ["Appointments & Service Pricing", "E-Commerce Catalog & Orders", "Lead Capture & CRM", "SecOps / Defensive Audit Dashboard"]}
-    ]
-    return {"prompt": req.prompt, "questions": questions}
-
-# --- 3. Real AI Full-Stack App Generator ---
+# --- 3. Full-Stack App Builder + Iterative Modifications ---
 @app.post("/api/builder/build")
 async def build_app(req: BuildAppRequest):
     app_id = uuid.uuid4().hex[:8]
@@ -155,21 +199,24 @@ async def build_app(req: BuildAppRequest):
         "title": req.name,
         "subtitle": req.prompt,
         "accent_color": "#6366f1",
-        "cta_text": "Book / Submit Now"
+        "cta_text": "Submit"
     }
 
     generator_system = """You are an elite full-stack web app generator.
 Generate a COMPLETE, single-file responsive HTML + Tailwind CSS (via CDN) + Vanilla JS application.
 CRITICAL RULES:
-1. Include a top navbar with the app title and a subtle link to '/live/APP_ID_PLACEHOLDER/admin' labeled 'Owner /admin'.
-2. Build real, interactive UI matching the user's prompt (e.g., if it's a booking app, show realistic service cards with prices, interactive service selector, customer name/phone/date form, and a 'Live Saved Entries' section below).
-3. Wire all form submissions to POST JSON to '/api/app-data/APP_ID_PLACEHOLDER' with body { "record_type": "booking", "data": { ...formFields } }, and load existing entries on page load via GET '/api/app-data/APP_ID_PLACEHOLDER'.
-4. Output ONLY valid HTML inside ```html ... ``` tags."""
+1. Include a clean top navbar with the app title and a subtle button/link to '/live/APP_ID_PLACEHOLDER/admin' labeled 'Owner /admin'.
+2. Build rich, genuinely functional, interactive UI matching the user's chosen App Type, Theme, Features, and Prompt.
+3. Whenever the app saves data (bookings, tasks, items, leads, notes, orders), wire it to POST JSON to '/api/app-data/APP_ID_PLACEHOLDER' with body { "record_type": "entry", "data": { ...fields } }, and fetch existing records on load via GET '/api/app-data/APP_ID_PLACEHOLDER'.
+4. Ensure zero broken images or missing scripts—everything must work immediately inside an iframe or browser tab.
+5. Output ONLY valid HTML inside ```html ... ``` tags."""
 
     generator_user = (
         f"App Name: {req.name}\n"
-        f"User Prompt: {req.prompt}\n"
-        f"Preferences: Theme={req.answers.get('theme')}, Access={req.answers.get('auth')}, Module={req.answers.get('module')}"
+        f"App Category / Type: {req.app_type}\n"
+        f"Visual Theme & Design Style: {req.theme}\n"
+        f"Required Interactive Features: {req.features}\n"
+        f"Detailed User Requirements: {req.prompt}"
     )
 
     ai_raw = await call_llm(generator_system, generator_user)
@@ -183,19 +230,20 @@ CRITICAL RULES:
   <div class="max-w-3xl mx-auto space-y-6">
     <div class="flex justify-between items-center border-b border-slate-800 pb-4">
       <div>
-        <h1 class="text-2xl font-bold text-indigo-400">{req.name}</h1>
+        <span class="text-[11px] uppercase tracking-wider text-indigo-400">{req.app_type} • {req.theme}</span>
+        <h1 class="text-2xl font-bold">{req.name}</h1>
         <p class="text-sm text-slate-400">{req.prompt}</p>
       </div>
       <a href="/live/{app_id}/admin" class="text-xs bg-amber-600/20 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-lg">Owner /admin</a>
     </div>
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-      <h2 class="font-semibold">Submit New Entry / Booking</h2>
-      <input id="fName" placeholder="Full Name" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
-      <input id="fDetail" placeholder="Service / Details (e.g., Consultation - ₹999)" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
-      <button onclick="submitData()" class="bg-indigo-600 hover:bg-indigo-500 px-5 py-2 rounded-lg text-sm font-medium">Save to 24/7 Database</button>
+      <h2 class="font-semibold">Add New Entry</h2>
+      <input id="fName" placeholder="Title / Name" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
+      <input id="fDetail" placeholder="Details / Value" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-sm" />
+      <button onclick="submitData()" class="bg-indigo-600 hover:bg-indigo-500 px-5 py-2 rounded-lg text-sm font-medium">Save Record</button>
     </div>
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-      <h3 class="font-semibold mb-3 text-sm text-slate-300">Live Saved Database Records</h3>
+      <h3 class="font-semibold mb-3 text-sm text-slate-300">Saved Database Records</h3>
       <div id="recordsList" class="space-y-2 text-xs text-slate-300">Loading...</div>
     </div>
   </div>
@@ -205,7 +253,7 @@ CRITICAL RULES:
       const rows = await res.json();
       document.getElementById('recordsList').innerHTML = rows.length
         ? rows.map(r => `<div class="p-2.5 bg-slate-950 rounded border border-slate-800"><b>${{r.data.name || 'Entry'}}</b> — ${{r.data.detail || JSON.stringify(r.data)}} <span class="text-slate-500">(${{r.created_at}})</span></div>`).join('')
-        : '<p class="text-slate-500">No records yet. Submit the form above!</p>';
+        : '<p class="text-slate-500">No records yet.</p>';
     }}
     async function submitData() {{
       const name = document.getElementById('fName').value;
@@ -223,15 +271,81 @@ CRITICAL RULES:
   </script>
 </body></html>"""
 
+    specs = json.dumps({"app_type": req.app_type, "theme": req.theme, "features": req.features})
     conn = get_conn()
     conn.execute("""
         INSERT INTO apps (id, owner, name, prompt, specs_json, html_code, admin_data_json, status, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?)
-    """, (app_id, req.username, req.name, req.prompt, json.dumps(req.answers), html_code, json.dumps(admin_data), datetime.utcnow().isoformat()))
+    """, (app_id, req.username, req.name, req.prompt, specs, html_code, json.dumps(admin_data), datetime.now().strftime("%Y-%m-%d %H:%M")))
     conn.commit()
     conn.close()
 
-    return {"app_id": app_id, "html_code": html_code, "admin_data": admin_data}
+    return {"app_id": app_id, "name": req.name, "html_code": html_code}
+
+@app.post("/api/builder/modify")
+async def modify_app(req: ModifyAppRequest):
+    conn = get_conn()
+    user = conn.execute("SELECT * FROM users WHERE username = ?", (req.username,)).fetchone()
+    row = conn.execute("SELECT * FROM apps WHERE id = ?", (req.app_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="App not found")
+    if not user or (user["role"] != "super_admin" and row["owner"] != req.username):
+        conn.close()
+        raise HTTPException(status_code=403, detail="Not authorized to modify this app")
+    conn.close()
+
+    mod_system = """You are an expert full-stack web developer modifying an existing single-file HTML/Tailwind/JS web app.
+Apply ONLY the requested changes cleanly while preserving all existing working features, database endpoints ('/api/app-data/APP_ID'), and '/live/APP_ID/admin' links.
+Output the COMPLETE updated HTML inside ```html ... ``` tags."""
+
+    mod_user = (
+        f"App ID: {req.app_id}\n"
+        f"Requested Changes / Modifications:\n{req.instruction}\n\n"
+        f"Current HTML Code:\n```html\n{row['html_code']}\n```"
+    )
+
+    ai_raw = await call_llm(mod_system, mod_user)
+    if not ai_raw or "<html" not in ai_raw.lower():
+        raise HTTPException(status_code=500, detail=ai_raw or "AI failed to generate modified code.")
+
+    updated_html = extract_html(ai_raw)
+    conn = get_conn()
+    conn.execute(
+        "UPDATE apps SET html_code = ?, updated_at = ? WHERE id = ?",
+        (updated_html, datetime.now().strftime("%Y-%m-%d %H:%M"), req.app_id)
+    )
+    conn.commit()
+    conn.close()
+
+    return {"app_id": req.app_id, "html_code": updated_html, "status": "modified"}
+
+@app.get("/api/apps/list")
+async def list_apps(username: str):
+    conn = get_conn()
+    user = conn.execute("SELECT role FROM users WHERE username = ?", (username,)).fetchone()
+    if not user:
+        conn.close()
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user["role"] == "super_admin":
+        rows = conn.execute("SELECT id, owner, name, prompt, specs_json, status, live_url, updated_at FROM apps ORDER BY updated_at DESC").fetchall()
+    else:
+        rows = conn.execute("SELECT id, owner, name, prompt, specs_json, status, live_url, updated_at FROM apps WHERE owner = ? ORDER BY updated_at DESC", (username,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.get("/api/apps/{app_id}/code")
+async def get_app_code(app_id: str, username: str):
+    conn = get_conn()
+    user = conn.execute("SELECT role FROM users WHERE username = ?", (username,)).fetchone()
+    row = conn.execute("SELECT * FROM apps WHERE id = ?", (app_id,)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="App not found")
+    if not user or (user["role"] != "super_admin" and row["owner"] != username):
+        raise HTTPException(status_code=403, detail="Access denied")
+    return dict(row)
 
 # --- 4. Per-App Persistent Database Endpoints ---
 @app.get("/api/app-data/{app_id}")
@@ -247,13 +361,13 @@ async def add_app_data(app_id: str, request: Request):
     conn = get_conn()
     conn.execute(
         "INSERT INTO app_records (app_id, record_type, data_json, created_at) VALUES (?, ?, ?, ?)",
-        (app_id, body.get("record_type", "entry"), json.dumps(body.get("data", body)), datetime.utcnow().strftime("%Y-%m-%d %H:%M"))
+        (app_id, body.get("record_type", "entry"), json.dumps(body.get("data", body)), datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
     conn.commit()
     conn.close()
     return {"status": "saved"}
 
-# --- 5. Live /admin Editor & Built-In App Admin Route ---
+# --- 5. Live App & App Admin Routes ---
 @app.post("/api/apps/admin-edit")
 async def admin_edit(req: AdminEditRequest):
     conn = get_conn()
@@ -265,7 +379,7 @@ async def admin_edit(req: AdminEditRequest):
     html = row["html_code"].replace(row["name"], req.title)
     conn.execute(
         "UPDATE apps SET name=?, html_code=?, updated_at=? WHERE id=?",
-        (req.title, html, datetime.utcnow().isoformat(), req.app_id)
+        (req.title, html, datetime.now().strftime("%Y-%m-%d %H:%M"), req.app_id)
     )
     conn.commit()
     conn.close()
@@ -280,11 +394,15 @@ async def deploy_app(app_id: str, request: Request):
         raise HTTPException(status_code=404, detail="App not found")
 
     base_url = str(request.base_url).rstrip("/")
+    if "up.railway.app" in base_url and base_url.startswith("http://"):
+        base_url = base_url.replace("http://", "https://", 1)
+
     live_url = f"{base_url}/live/{app_id}"
     conn.execute("UPDATE apps SET status='live', live_url=? WHERE id=?", (live_url, app_id))
     conn.commit()
     conn.close()
     return {"status": "live", "live_url": live_url}
+
 @app.get("/live/{app_id}")
 async def serve_live_app(app_id: str):
     conn = get_conn()
@@ -332,7 +450,7 @@ async def serve_app_admin(app_id: str):
         "async function saveUpdate() {"
         "  await fetch('/api/apps/admin-edit', {"
         "    method: 'POST', headers: {'Content-Type': 'application/json'},"
-        f"    body: JSON.stringify({{ app_id: '{app_id}', title: document.getElementById('newTitle').value, subtitle: '', accent_color: '#6366f1', cta_text: '' }})"
+        f"    body: JSON.stringify({{ app_id: '{app_id}', title: document.getElementById('newTitle').value }})"
         "  });"
         "  alert('Live app updated!');"
         "  location.reload();"
@@ -343,36 +461,56 @@ async def serve_app_admin(app_id: str):
 
 # --- 6. SUPER ADMIN MASTER CONTROL CENTER ---
 @app.get("/api/superadmin/overview")
-async def superadmin_overview():
+async def superadmin_overview(username: str):
     conn = get_conn()
-    users = [dict(r) for r in conn.execute("SELECT * FROM users").fetchall()]
-    apps = [dict(r) for r in conn.execute("SELECT id, owner, name, status, live_url, updated_at FROM apps").fetchall()]
+    caller = conn.execute("SELECT role FROM users WHERE username = ?", (username,)).fetchone()
+    if not caller or caller["role"] != "super_admin":
+        conn.close()
+        raise HTTPException(status_code=403, detail="Super Admin privileges required")
+
+    users = [dict(r) for r in conn.execute("SELECT id, username, password, role, status, daily_quota, used_today, last_login FROM users").fetchall()]
+    apps = [dict(r) for r in conn.execute("SELECT id, owner, name, prompt, specs_json, status, live_url, updated_at FROM apps ORDER BY updated_at DESC").fetchall()]
+    logs = [dict(r) for r in conn.execute("SELECT id, username, user_message, ai_reply, created_at FROM chat_logs ORDER BY id DESC LIMIT 40").fetchall()]
     cfg = get_config()
     conn.close()
-    return {"users": users, "apps": apps, "config": cfg}
+    return {"users": users, "apps": apps, "logs": logs, "config": cfg}
 
 @app.post("/api/superadmin/command")
 async def superadmin_command(cmd: SuperAdminCommand):
     conn = get_conn()
+    caller = conn.execute("SELECT role FROM users WHERE username = ?", (cmd.payload.get("admin_username", ""),)).fetchone()
+    if not caller or caller["role"] != "super_admin":
+        conn.close()
+        raise HTTPException(status_code=403, detail="Super Admin privileges required")
+
     if cmd.action == "set_config":
         for k, v in cmd.payload.items():
-            conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)", (k, str(v)))
+            if k != "admin_username":
+                conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)", (k, str(v)))
     elif cmd.action == "add_user":
         count = conn.execute("SELECT COUNT(*) FROM users WHERE role='creator'").fetchone()[0]
         max_u = int(get_config().get("max_users", 5))
         if count >= max_u:
             conn.close()
-            raise HTTPException(status_code=400, detail=f"Initial cap of {max_u} users reached.")
-        conn.execute("INSERT INTO users (username, role, daily_quota) VALUES (?, 'creator', ?)",
-                     (cmd.payload["username"], cmd.payload.get("daily_quota", 50)))
+            raise HTTPException(status_code=400, detail=f"Cap of {max_u} users reached.")
+        conn.execute(
+            "INSERT INTO users (username, password, role, daily_quota) VALUES (?, ?, 'creator', ?)",
+            (cmd.payload["username"].strip(), cmd.payload["password"].strip(), int(cmd.payload.get("daily_quota", 50)))
+        )
+    elif cmd.action == "reset_password":
+        conn.execute(
+            "UPDATE users SET password = ? WHERE username = ?",
+            (cmd.payload["new_password"].strip(), cmd.payload["username"])
+        )
+    elif cmd.action == "delete_user":
+        if cmd.payload["username"] != "admin":
+            conn.execute("DELETE FROM users WHERE username = ?", (cmd.payload["username"],))
+    elif cmd.action == "toggle_user":
+        conn.execute("UPDATE users SET status=? WHERE username=?", (cmd.payload["status"], cmd.payload["username"]))
     elif cmd.action == "suspend_app":
         conn.execute("UPDATE apps SET status='suspended' WHERE id=?", (cmd.payload["app_id"],))
     elif cmd.action == "delete_app":
         conn.execute("DELETE FROM apps WHERE id=?", (cmd.payload["app_id"],))
-    elif cmd.action == "toggle_user":
-        conn.execute("UPDATE users SET status=? WHERE username=?", (cmd.payload["status"], cmd.payload["username"]))
     conn.commit()
     conn.close()
     return {"status": "executed", "action": cmd.action}
-
-# --- END OF FILE ---
