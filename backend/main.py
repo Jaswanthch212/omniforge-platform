@@ -211,6 +211,7 @@ CRITICAL QUALITY & DEPTH RULES (NEVER GENERATE SHALLOW PLACEHOLDERS):
    - Include rich, multi-paragraph explanations, syntax tables, step-by-step examples, and interactive MCQ quizzes with instant score checking for EVERY topic in the sidebar.
    - ALSO wire a 'Generate Deep AI Lesson & Practice' button (or automatic fetch on topic click) to POST JSON to '/api/app-ai/APP_ID_PLACEHOLDER' with { "topic": selectedTopic, "instruction": "Give a comprehensive masterclass lesson with 3 code examples, edge cases, and 2 practice challenges." } and render `data.content` inside the lesson container!
    - If the app involves Python coding, include a working interactive Code Lab using Pyodide CDN (`https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js`) OR a rich interactive runner so users can write real Python code and click 'Run Code' to see live stdout output!
+   - When calling '/api/app-ai/APP_ID_PLACEHOLDER', ALWAYS parse JSON with `const data = await res.json(); container.innerHTML = data.content;` (NEVER use `res.text()`).
 4. FOR DATA / TRACKER / BUSINESS APPS:
    - Wire all form submissions to POST JSON to '/api/app-data/APP_ID_PLACEHOLDER' with { "record_type": "entry", "data": { ...fields } }, and fetch existing records on load via GET '/api/app-data/APP_ID_PLACEHOLDER'.
 5. Output ONLY valid HTML inside ```html ... ``` tags."""
@@ -373,7 +374,7 @@ async def add_app_data(app_id: str, request: Request):
 @app.post("/api/app-ai/{app_id}")
 async def app_embedded_ai(app_id: str, request: Request):
     body = await request.json()
-    topic = body.get("topic", "")
+    topic = body.get("topic") or body.get("prompt") or body.get("query") or "Current Lesson"
     instruction = body.get("instruction", "Explain in detail with practical code examples and a quick exercise.")
     conn = get_conn()
     row = conn.execute("SELECT name, prompt FROM apps WHERE id = ?", (app_id,)).fetchone()
@@ -381,12 +382,20 @@ async def app_embedded_ai(app_id: str, request: Request):
     if not row:
         raise HTTPException(status_code=404, detail="App not found")
 
-    sys_p = ( 
-        f"You are the built-in AI engine inside the app '{row['name']}' ({row['prompt']}). "
-        "Provide deep, thorough, structured, and genuinely useful content (never short placeholders). "
-        "Use clean HTML formatting (<h3 class='text-lg font-bold mb-2'>, <p class='mb-3'>, <pre class='bg-slate-900 text-emerald-300 p-4 rounded-xl overflow-x-auto text-xs mb-3'><code>...</code></pre>, <ul class='list-disc pl-5 space-y-1'>) so it renders beautifully inside the app UI."
+    sys_p = (
+        f"You are the built-in AI tutor inside '{row['name']}' ({row['prompt']}). "
+        f"Provide a deep, specific, practical masterclass specifically on the topic: '{topic}'. "
+        "CRITICAL FORMATTING RULES: "
+        "1. Output ONLY clean HTML tags (<h3>, <p>, <pre><code>, <ul><li>, <strong>). "
+        "2. NEVER wrap output in ```html fences, NEVER output JSON, and NEVER output literal '\\n' text. "
+        "3. Tailor every code example directly to the specific topic requested—never give generic boilerplate."
     )
-    reply = await call_llm(sys_p, f"Topic/Request: {topic}\nTask: {instruction}")
+    reply = await call_llm(sys_p, f"Topic: {topic}\nTask: {instruction}")
+    if not reply:
+        reply = "<p class='text-amber-300'>Super Admin API key is not configured yet. Please add your Gemini API key in the Super Admin tab.</p>"
+    else:
+        reply = re.sub(r"^```html\s*|```$", "", reply.strip(), flags=re.IGNORECASE).replace("\\n", "\n")
+
     return {"content": reply}
 # --- 5. Live App & App Admin Routes ---
 @app.post("/api/apps/admin-edit")
