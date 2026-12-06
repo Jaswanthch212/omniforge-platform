@@ -203,12 +203,16 @@ async def build_app(req: BuildAppRequest):
     }
 
     generator_system = """You are an elite full-stack web app generator.
-Generate a COMPLETE, single-file responsive HTML + Tailwind CSS (via CDN) + Vanilla JS application.
-CRITICAL RULES:
-1. Include a clean top navbar with the app title and a subtle button/link to '/live/APP_ID_PLACEHOLDER/admin' labeled 'Owner /admin'.
-2. Build rich, genuinely functional, interactive UI matching the user's chosen App Type, Theme, Features, and Prompt.
-3. Whenever the app saves data (bookings, tasks, items, leads, notes, orders), wire it to POST JSON to '/api/app-data/APP_ID_PLACEHOLDER' with body { "record_type": "entry", "data": { ...fields } }, and fetch existing records on load via GET '/api/app-data/APP_ID_PLACEHOLDER'.
-4. Ensure zero broken images or missing scripts—everything must work immediately inside an iframe or browser tab.
+Generate a COMPLETE, deeply functional, single-file HTML + Tailwind CSS (via CDN) + Vanilla JS application.
+CRITICAL QUALITY & DEPTH RULES (NEVER GENERATE SHALLOW PLACEHOLDERS):
+1. Include a clean top navbar with the app title and a subtle link to '/live/APP_ID_PLACEHOLDER/admin' labeled 'Owner /admin'.
+2. DEPTH & COMPLETENESS: Every tab, button, syllabus topic, dashboard card, and exercise MUST work completely. Never write 'coming soon' or 2-line dummy text.
+3. FOR LEARNING / COURSE / CODING APPS:
+   - Include rich, multi-paragraph explanations, syntax tables, step-by-step examples, and interactive MCQ quizzes with instant score checking for EVERY topic in the sidebar.
+   - ALSO wire a 'Generate Deep AI Lesson & Practice' button (or automatic fetch on topic click) to POST JSON to '/api/app-ai/APP_ID_PLACEHOLDER' with { "topic": selectedTopic, "instruction": "Give a comprehensive masterclass lesson with 3 code examples, edge cases, and 2 practice challenges." } and render `data.content` inside the lesson container!
+   - If the app involves Python coding, include a working interactive Code Lab using Pyodide CDN (`https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js`) OR a rich interactive runner so users can write real Python code and click 'Run Code' to see live stdout output!
+4. FOR DATA / TRACKER / BUSINESS APPS:
+   - Wire all form submissions to POST JSON to '/api/app-data/APP_ID_PLACEHOLDER' with { "record_type": "entry", "data": { ...fields } }, and fetch existing records on load via GET '/api/app-data/APP_ID_PLACEHOLDER'.
 5. Output ONLY valid HTML inside ```html ... ``` tags."""
 
     generator_user = (
@@ -366,7 +370,24 @@ async def add_app_data(app_id: str, request: Request):
     conn.commit()
     conn.close()
     return {"status": "saved"}
+@app.post("/api/app-ai/{app_id}")
+async def app_embedded_ai(app_id: str, request: Request):
+    body = await request.json()
+    topic = body.get("topic", "")
+    instruction = body.get("instruction", "Explain in detail with practical code examples and a quick exercise.")
+    conn = get_conn()
+    row = conn.execute("SELECT name, prompt FROM apps WHERE id = ?", (app_id,)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="App not found")
 
+    sys_p = ( 
+        f"You are the built-in AI engine inside the app '{row['name']}' ({row['prompt']}). "
+        "Provide deep, thorough, structured, and genuinely useful content (never short placeholders). "
+        "Use clean HTML formatting (<h3 class='text-lg font-bold mb-2'>, <p class='mb-3'>, <pre class='bg-slate-900 text-emerald-300 p-4 rounded-xl overflow-x-auto text-xs mb-3'><code>...</code></pre>, <ul class='list-disc pl-5 space-y-1'>) so it renders beautifully inside the app UI."
+    )
+    reply = await call_llm(sys_p, f"Topic/Request: {topic}\nTask: {instruction}")
+    return {"content": reply}
 # --- 5. Live App & App Admin Routes ---
 @app.post("/api/apps/admin-edit")
 async def admin_edit(req: AdminEditRequest):
